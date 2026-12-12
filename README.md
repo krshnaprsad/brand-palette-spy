@@ -12,6 +12,7 @@ When I paste a website or a logo in, it shows every colour exactly, with the hex
 
 - **Logo or image:** drop, click or paste an image. You get the main colours with HEX, RGB, HSL, a colour name and the contrast against white and black. Images never leave your computer.
 - **Website:** paste a web address and it reads the site's page and stylesheets, then shows the brand colours, neutrals, fonts and the logo it finds.
+- **Downloads:** paste a page from one of your own sites and it lists the files that page already offers for download, grouped by format so you can pick the one you need. Each file has a Download button that goes to the page's own link, so nothing is crawled, guessed or fetched by the helper.
 - **Brand sheet:** one standalone HTML page with the swatches, fonts and CSS variables. Also a palette PNG, copyable CSS and a JSON file.
 
 ## Use it
@@ -44,6 +45,7 @@ If you would rather not rely on mine, deploy `worker/worker.js` to your own free
 - Fonts are read from the CSS and Google Fonts links. Fonts baked into images are not detected.
 - Sites that build everything with JavaScript, or that block bots, can give little or nothing. The helper also can't see pages behind a login.
 - The helper's rate limit is per visitor and kept in memory, so it is a polite guard, not a hard wall.
+- Downloads reads only the page you give it. It cannot see files behind a button that runs JavaScript, links with no file ending, or anything the page does not link to. Files behind a login or a paid plan still need that login or plan.
 - SVG logos depend on your browser drawing them.
 - Colour names are the nearest match from a small list, so treat them as a hint.
 
