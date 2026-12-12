@@ -7,7 +7,7 @@
   document.querySelectorAll("#tabs button").forEach(function (b) {
     b.addEventListener("click", function () {
       document.querySelectorAll("#tabs button").forEach(function (x) { x.className = x === b ? "on" : ""; });
-      $("#pane-image").hidden = b.dataset.t !== "image"; $("#pane-site").hidden = b.dataset.t !== "site";
+      $("#pane-image").hidden = b.dataset.t !== "image"; $("#pane-site").hidden = b.dataset.t !== "site"; $("#pane-downloads").hidden = b.dataset.t !== "downloads";
     });
   });
   function msg(t, bad) { var m = $("#msg"); m.hidden = !t; m.textContent = t || ""; m.className = "msg" + (bad ? " bad" : ""); }
@@ -191,5 +191,83 @@
     cols.forEach(function (c, i) { x.fillStyle = c.hex; x.fillRect(20 + i * cw, 20, cw - 6, 240); x.fillStyle = "#f2f2f2"; x.font = "600 18px system-ui,Arial"; x.fillText(c.hex, 24 + i * cw, 292); x.fillStyle = "#8a8a8a"; x.font = "14px system-ui,Arial"; x.fillText(c.name, 24 + i * cw, 316); });
     cv.toBlob(function (b) { var a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = slug() + "-palette.png"; document.body.appendChild(a); a.click(); a.remove(); });
   });
+
+  // ---- downloads ----
+  // Lists the files the page you give it already offers, and nothing else: no crawling, no guessed addresses, no fetching on our side.
+  var D = window.SpyDownloads, dlFound = null, dlFilter = "all";
+  function dlRow(l) {
+    var li = document.createElement("li"); li.className = "dlitem";
+    var badge = document.createElement("span"); badge.className = "dext"; badge.textContent = (l.ext || "file").toUpperCase().slice(0, 5);
+    var nm = document.createElement("a"); nm.className = "dlname"; nm.textContent = l.name;
+    if (l.needsBase) nm.addEventListener("click", function (e) { e.preventDefault(); msg("Add the page address so this link can be opened.", true); });
+    else { nm.href = l.url; nm.target = "_blank"; nm.rel = "noopener noreferrer"; nm.title = l.url; }
+    var meta = document.createElement("small"); meta.className = "dlhost";
+    meta.textContent = (l.kind === "download" ? "marked for download" : "file link") + (l.external && l.host ? " - " + l.host : "");
+    var acts = document.createElement("span"); acts.className = "dlacts";
+    if (l.needsBase) { var nb = document.createElement("small"); nb.className = "dlhost"; nb.textContent = "Needs the page address"; acts.appendChild(nb); }
+    else {
+      var dl = document.createElement("button"); dl.className = "btn sm"; dl.textContent = "Download";
+      dl.addEventListener("click", function () { saveFile(l); }); acts.appendChild(dl);
+      var cp = document.createElement("button"); cp.className = "btn sm"; cp.textContent = "Copy link";
+      cp.addEventListener("click", function () { copy(l.url, "Link copied"); }); acts.appendChild(cp);
+    }
+    li.appendChild(badge); li.appendChild(nm); li.appendChild(meta); li.appendChild(acts);
+    return li;
+  }
+  // saves the file from the page's own address, so a login or a paid plan on that site still applies
+  function saveFile(l) {
+    var a = document.createElement("a"); a.href = l.url; a.download = l.name || ""; a.target = "_blank"; a.rel = "noopener";
+    document.body.appendChild(a); a.click(); a.remove();
+    msg("Saving " + (l.name || "the file") + ". If the browser opens it instead of saving, use Save as on that page.");
+  }
+  function dlRender() {
+    if (!dlFound) return;
+    var list = $("#dllist"), fmts = $("#dlfmts"), all = dlFound.links, total = all.length, f = D.formats(all);
+    list.innerHTML = ""; fmts.innerHTML = ""; $("#dlout").hidden = false;
+    $("#dlsum").textContent = total ? total + (total === 1 ? " file" : " files") + " in " + f.length + (f.length === 1 ? " format" : " formats") + (dlFound.host ? " on " + dlFound.host : "") : "";
+    if (!total) { list.innerHTML = '<li class="note">No download links on this page. If the files sit behind a button that runs JavaScript, or the links have no file ending, the page source will not show them. Paste the page after it loads, or link the files directly.</li>'; return; }
+    [["all", total]].concat(f.map(function (x) { return [x.ext, x.count]; })).forEach(function (p) {
+      var b = document.createElement("button"); b.className = "fmt" + (dlFilter === p[0] ? " on" : "");
+      b.textContent = (p[0] === "all" ? "All" : p[0].toUpperCase()) + " " + p[1];
+      b.setAttribute("aria-pressed", dlFilter === p[0] ? "true" : "false");
+      b.addEventListener("click", function () { dlFilter = p[0]; dlRender(); });
+      fmts.appendChild(b);
+    });
+    D.only(all, dlFilter).forEach(function (l) { list.appendChild(dlRow(l)); });
+  }
+  function runFind(html, page) {
+    dlFound = D.find(html, page); dlFilter = "all"; dlRender();
+    var n = dlFound.links.length;
+    msg("");
+    if (n) $("#dlout").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function findDownloads() {
+    var html = $("#dlsrc").value.trim(), page = $("#dlurl").value.trim();
+    if (page && !/^https?:\/\//i.test(page)) page = "https://" + page;
+    if (html.length >= 20) { runFind(html, page); return; }
+    if (!page) { msg("Paste the page source, or type the page address.", true); return; }
+    var btn = $("#dlfind"); btn.disabled = true; btn.textContent = "Reading...";
+    helper("url=" + encodeURIComponent(page)).then(function (d) {
+      if (d.error) throw new Error(d.error);
+      $("#dlsrc").value = d.html || ""; runFind(d.html || "", d.url || page);
+    }).catch(function (e) { msg(e.message || "Could not read that page.", true); })
+      .then(function () { btn.disabled = false; btn.textContent = "Find download links"; });
+  }
+  function dlRead(f) {
+    if (!f) return; var r = new FileReader();
+    r.onload = function () { $("#dlsrc").value = r.result; findDownloads(); };
+    r.onerror = function () { msg("Could not read that file.", true); };
+    r.readAsText(f);
+  }
+  $("#dlfind").addEventListener("click", findDownloads);
+  $("#dlsrc").addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") findDownloads(); });
+  var dlFile = $("#dlfile"), dropDl = $("#dropdl");
+  dropDl.addEventListener("click", function () { dlFile.click(); });
+  dropDl.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); dlFile.click(); } });
+  ["dragenter", "dragover"].forEach(function (n) { dropDl.addEventListener(n, function (e) { e.preventDefault(); dropDl.classList.add("over"); }); });
+  ["dragleave", "drop"].forEach(function (n) { dropDl.addEventListener(n, function (e) { e.preventDefault(); dropDl.classList.remove("over"); }); });
+  dropDl.addEventListener("drop", function (e) { dlRead(e.dataTransfer.files[0]); });
+  dlFile.addEventListener("change", function () { dlRead(this.files[0]); });
+
   window.BrandSpy = { load: pickFile, state: function () { return brand; } };
 })();
